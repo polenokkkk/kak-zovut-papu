@@ -1,0 +1,3 @@
+User-agent: *
+Allow: /
+Sitemap: https://polenokkkk.github.io/kak-zovut-papu/sitemap.xml
