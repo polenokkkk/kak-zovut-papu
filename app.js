@@ -105,7 +105,7 @@
     $('.again', dad).addEventListener('click', () => { show(form); input.value = ''; input.focus(); });
     $('.share', dad).addEventListener('click', () => {
       const who = $('.who', res).textContent;
-      goal('share');
+      goal('share_friend');
       openCard({ top: 'Моего папу зовут', big: [who], note: 'Сайт угадал по отчеству', ask: 'А как зовут твоего?' },
         `Сайт по отчеству определил, что моего папу зовут ${who}. Проверь своего:`, location.origin + location.pathname);
     });
@@ -163,7 +163,7 @@
   }
   $('.send', out).addEventListener('click', () => {
     if (!say) return;
-    goal('share');
+    goal('share_family');
     openCard({ top: 'Как звучит имя', big: say.split(' '), note: verdict.lastElementChild.textContent, dot: out.dataset.level === '0' ? '#0b6b45' : '#6d260a', ask: 'А вы как назовёте?' },
       `${say}. Как вам? Проверить своё имя:`, location.origin + location.pathname);
   });
