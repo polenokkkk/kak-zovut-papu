@@ -5,6 +5,64 @@
   const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
   const wait = ms => new Promise(r => setTimeout(r, calm ? 0 : ms));
 
+  // ---------- картинка для отправки ----------
+  const SWADDLE = '#cbe1ec', INK = '#1b2fa3', DEEP = '#131d5c', CLOTH = '#f2a24a';
+  async function picture({ top, big, note, ask, dot }) {
+    await Promise.all(['400 100px "Marck Script"', '800 60px "Sofia Sans"', '600 40px "Sofia Sans"'].map(f => document.fonts.load(f, 'Папа'))).catch(() => {});
+    const S = 1080, c = document.createElement('canvas'), x = c.getContext('2d');
+    c.width = c.height = S;
+    const print = (t, y, size, weight, color) => {
+      do { x.font = `${weight} ${size}px "Sofia Sans", Arial, sans-serif`; } while (x.measureText(t).width > 800 && --size > 20);
+      x.fillStyle = color; x.fillText(t, S / 2, y);
+    };
+    x.fillStyle = SWADDLE; x.fillRect(0, 0, S, S);
+    x.textAlign = 'center'; x.textBaseline = 'alphabetic';
+    // завязка и бирка с пробитым отверстием
+    const L = 90, T = 150, R = 990, B = 850, K = 60;
+    x.beginPath(); x.moveTo(L + K, T); x.lineTo(R - K, T); x.lineTo(R, T + K); x.lineTo(R, B); x.lineTo(L, B); x.lineTo(L, T + K); x.closePath();
+    x.save(); x.shadowColor = '#131d5c40'; x.shadowBlur = 40; x.shadowOffsetY = 22; x.fillStyle = CLOTH; x.fill(); x.restore();
+    x.fillStyle = SWADDLE; x.beginPath(); x.arc(S / 2, T + 62, 24, 0, 7); x.fill();
+    x.strokeStyle = '#fff'; x.lineWidth = 16; x.lineCap = 'round';
+    x.beginPath(); x.moveTo(S / 2, T + 62); x.bezierCurveTo(500, 120, 440, 60, 410, -20); x.moveTo(S / 2, T + 62); x.bezierCurveTo(580, 120, 640, 60, 670, -20); x.stroke();
+    print(top, 320, 50, 600, DEEP);
+    // рукописные строки: самый крупный кегль, при котором всё влезает
+    let size = Math.min(300, 390 / big.length);
+    x.font = `400 ${size}px "Marck Script", cursive`;
+    size *= Math.min(1, 800 / Math.max(...big.map(t => x.measureText(t).width)));
+    x.font = `400 ${size}px "Marck Script", cursive`; x.fillStyle = INK;
+    const step = size * .98, start = 560 - step * (big.length - 1) / 2 + size * .26;
+    big.forEach((t, i) => x.fillText(t, S / 2, start + i * step));
+    print(note, 800, 44, 700, dot || DEEP);
+    print(ask, 936, 56, 800, DEEP);
+    print((location.host + location.pathname.replace(/[^/]*$/, '')).replace(/\/$/, ''), 1006, 34, 600, INK);
+    return new Promise((ok, no) => c.toBlob(b => b ? ok(b) : no(new Error('no blob')), 'image/png'));
+  }
+  let card, cardUrl = '';
+  async function openCard(data, text, url) {
+    const file = new File([await picture(data)], 'papa.png', { type: 'image/png' });
+    if (!card) {
+      card = el('dialog', null, 'card'); card.setAttribute('aria-label', 'Картинка для отправки');
+      card.append(el('img'), el('button', 'Отправить', 'btn go'), el('a', 'Сохранить картинку', 'btn save'), el('button', 'Скопировать ссылку', 'btn quiet copy'), el('button', 'Закрыть', 'close'));
+      card.addEventListener('click', e => { if (e.target === card) card.close(); });
+      $('.close', card).onclick = () => card.close();
+      document.body.append(card);
+    }
+    URL.revokeObjectURL(cardUrl); cardUrl = URL.createObjectURL(file);
+    const go = $('.go', card), save = $('.save', card), copy = $('.copy', card);
+    Object.assign($('img', card), { src: cardUrl, width: 1080, height: 1080, alt: [data.top, ...data.big, data.note].join(' ') });
+    const files = !!(navigator.canShare && navigator.canShare({ files: [file] }));
+    go.hidden = !files; save.classList.toggle('quiet', files);
+    save.href = cardUrl; save.download = 'papa.png';
+    save.onclick = () => goal('card_saved');
+    go.onclick = async () => { try { await navigator.share({ files: [file], text: `${text} ${url}` }); goal('card_sent'); } catch { /* человек закрыл окно отправки */ } };
+    copy.textContent = 'Скопировать ссылку';
+    copy.onclick = async () => {
+      try { await navigator.clipboard.writeText(`${text} ${url}`); copy.textContent = 'Ссылка скопирована'; }
+      catch { copy.textContent = 'Скопируй адрес страницы'; }
+    };
+    card.showModal();
+  }
+
   // ---------- шутка: отчество -> папа ----------
   const dad = $('#dad');
   if (dad) {
@@ -33,6 +91,9 @@
         : r.wrong ? `Но по норме пишется «${r.right}».`
         : r.talk ? `А в паспорте ты ${r.right}.`
         : 'Точность сто процентов. Можно не переспрашивать.';
+      const own = [...document.querySelectorAll('.dads a')].find(a => $('b', a).textContent === r.dads[0]), more = $('.more', res);
+      more.hidden = !own;
+      if (own) { more.firstChild.href = own.getAttribute('href'); more.firstChild.textContent = 'Какие имена подходят к этому отчеству'; }
       show(res);
       dad.classList.remove('swing'); void dad.offsetWidth; dad.classList.add('swing');
       const back = $('.hang.back'); if (back) { back.classList.remove('swing'); void back.offsetWidth; back.classList.add('swing'); }
@@ -42,15 +103,25 @@
     });
     input.addEventListener('input', () => { hint.textContent = ''; input.removeAttribute('aria-invalid'); });
     $('.again', dad).addEventListener('click', () => { show(form); input.value = ''; input.focus(); });
-    $('.share', dad).addEventListener('click', async e => {
-      const text = `Сайт по отчеству определил, что моего папу зовут ${$('.who', res).textContent}. Проверь своего:`;
-      const url = location.origin + location.pathname, b = e.currentTarget;
+    $('.share', dad).addEventListener('click', () => {
+      const who = $('.who', res).textContent;
       goal('share');
-      try { if (navigator.share) { await navigator.share({ text, url }); return; } } catch (x) { if (x.name === 'AbortError') return; }
-      try { await navigator.clipboard.writeText(`${text} ${url}`); b.textContent = 'Ссылка скопирована'; }
-      catch { b.textContent = 'Скопируй адрес страницы'; }
-      setTimeout(() => { b.textContent = 'Отправить другу'; }, 2200);
+      openCard({ top: 'Моего папу зовут', big: [who], note: 'Сайт угадал по отчеству', ask: 'А как зовут твоего?' },
+        `Сайт по отчеству определил, что моего папу зовут ${who}. Проверь своего:`, location.origin + location.pathname);
     });
+  }
+
+  // ---------- отчество от имени ----------
+  const mk = $('#mk');
+  if (mk) {
+    const made = $('.made'), make = () => {
+      const n = Names.cap((mk.value.trim().split(/\s+/)[0] || '')), p = /^[А-ЯЁ][а-яё-]+$/.test(n) && Names.patronymic(n);
+      made.style.setProperty('--em', p ? Math.max(...p.map(Names.em)) : 5);
+      made.querySelectorAll('dd').forEach((d, i) => { d.textContent = p ? p[i] : '…'; });
+    };
+    mk.addEventListener('input', make);
+    mk.form.addEventListener('submit', e => { e.preventDefault(); mk.blur(); });
+    make();
   }
 
   // ---------- польза: имя + отчество + фамилия ----------
@@ -90,6 +161,12 @@
     why.replaceChildren(...[...c.bad, ...c.note, ...c.good].map(t => el('li', t)));
     life.replaceChildren(...Names.life(data).flatMap(([k, v]) => [el('dt', k), el('dd', v)]));
   }
+  $('.send', out).addEventListener('click', () => {
+    if (!say) return;
+    goal('share');
+    openCard({ top: 'Как звучит имя', big: say.split(' '), note: verdict.lastElementChild.textContent, dot: out.dataset.level === '0' ? '#0b6b45' : '#6d260a', ask: 'А вы как назовёте?' },
+      `${say}. Как вам? Проверить своё имя:`, location.origin + location.pathname);
+  });
   let first = true;
   kid.addEventListener('input', e => { if (e.target.name === 'g') picked = true; if (e.target === f.name) picked = false; draw(); if (e.isTrusted && first) { first = false; goal('name_checked'); } });
   kid.addEventListener('submit', e => { e.preventDefault(); out.scrollIntoView({ behavior: calm ? 'auto' : 'smooth', block: 'start' }); });
